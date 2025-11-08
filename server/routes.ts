@@ -43,15 +43,8 @@ export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
 
-  // Serve uploaded images
-  app.use("/uploads", (req, res, next) => {
-    const filePath = path.join(uploadDir, req.path);
-    if (fs.existsSync(filePath)) {
-      res.sendFile(filePath);
-    } else {
-      next();
-    }
-  });
+  // Serve uploaded images securely using express.static
+  app.use("/uploads", express.static(uploadDir));
 
   // Upload image endpoint
   app.post("/api/upload", upload.single("image"), (req, res) => {
