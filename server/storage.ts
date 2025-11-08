@@ -32,6 +32,8 @@ export interface IStorage {
   getPoll(id: string): Promise<PollWithOptions | undefined>;
   getPollByNumber(pollNumber: number): Promise<PollWithOptions | undefined>;
   createPoll(poll: InsertPoll, createdById: string, options: Omit<InsertPollOption, 'pollId'>[]): Promise<Poll>;
+  updatePoll(pollId: string, poll: Partial<InsertPoll>, options: Omit<InsertPollOption, 'pollId'>[]): Promise<void>;
+  deletePoll(pollId: string): Promise<void>;
   
   // Vote operations
   createVote(vote: InsertVote): Promise<Vote>;
@@ -142,6 +144,30 @@ export class DatabaseStorage implements IStorage {
     }
 
     return poll;
+  }
+
+  async updatePoll(pollId: string, pollData: Partial<InsertPoll>, options: Omit<InsertPollOption, 'pollId'>[]): Promise<void> {
+    // Update poll basic info
+    await db.update(polls)
+      .set(pollData)
+      .where(eq(polls.id, pollId));
+
+    // Delete existing options
+    await db.delete(pollOptions).where(eq(pollOptions.pollId, pollId));
+
+    // Insert new options
+    if (options.length > 0) {
+      await db.insert(pollOptions).values(
+        options.map(opt => ({
+          ...opt,
+          pollId,
+        }))
+      );
+    }
+  }
+
+  async deletePoll(pollId: string): Promise<void> {
+    await db.delete(polls).where(eq(polls.id, pollId));
   }
 
   async createVote(insertVote: InsertVote): Promise<Vote> {

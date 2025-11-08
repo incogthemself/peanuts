@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, Plus, X, Upload, Loader2, Image as ImageIcon } from "lucide-react";
+import { ArrowLeft, Plus, X, Upload, Loader2, Image as ImageIcon, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -15,6 +15,7 @@ interface PollOptionInput {
   id: string;
   text: string;
   imageUrl: string;
+  imageFile?: File | null;
 }
 
 export default function CreatePoll() {
@@ -42,9 +43,21 @@ export default function CreatePoll() {
     }
   };
 
-  const updateOption = (id: string, field: keyof PollOptionInput, value: string) => {
+  const updateOption = (id: string, field: keyof PollOptionInput, value: string | File) => {
     setOptions(
       options.map((opt) => (opt.id === id ? { ...opt, [field]: value } : opt))
+    );
+  };
+
+  const handleFileSelect = (id: string, file: File | null) => {
+    setOptions(
+      options.map((opt) => (opt.id === id ? { ...opt, imageFile: file, imageUrl: file ? URL.createObjectURL(file) : "" } : opt))
+    );
+  };
+
+  const removeImage = (id: string) => {
+    setOptions(
+      options.map((opt) => (opt.id === id ? { ...opt, imageFile: null, imageUrl: "" } : opt))
     );
   };
 
@@ -73,14 +86,42 @@ export default function CreatePoll() {
     setIsSubmitting(true);
 
     try {
+      // Upload images first
+      const optionsWithImages = await Promise.all(
+        validOptions.map(async (opt, index) => {
+          let imageUrl = opt.imageUrl;
+          
+          // If there's a file to upload
+          if (opt.imageFile) {
+            const formData = new FormData();
+            formData.append("image", opt.imageFile);
+            
+            const uploadRes = await fetch("/api/upload", {
+              method: "POST",
+              body: formData,
+              credentials: "include",
+            });
+            
+            if (!uploadRes.ok) {
+              throw new Error("Failed to upload image");
+            }
+            
+            const uploadData = await uploadRes.json();
+            imageUrl = uploadData.url;
+          }
+
+          return {
+            text: opt.text.trim(),
+            imageUrl: imageUrl || null,
+            orderIndex: index,
+          };
+        })
+      );
+
       const response = await apiRequest("POST", "/api/polls", {
         title: title.trim(),
         description: description.trim() || null,
-        options: validOptions.map((opt, index) => ({
-          text: opt.text.trim(),
-          imageUrl: opt.imageUrl.trim() || null,
-          orderIndex: index,
-        })),
+        options: optionsWithImages,
       });
 
       const poll = await response.json();
@@ -206,29 +247,54 @@ export default function CreatePoll() {
 
                   <div className="space-y-2">
                     <Label htmlFor={`option-image-${option.id}`}>
-                      Image URL (optional)
+                      Image (optional)
                     </Label>
-                    <div className="flex gap-2">
-                      <Input
-                        id={`option-image-${option.id}`}
-                        type="url"
-                        placeholder="https://example.com/image.jpg"
-                        value={option.imageUrl}
-                        onChange={(e) => updateOption(option.id, "imageUrl", e.target.value)}
-                        className="h-12"
-                        data-testid={`input-option-image-${index}`}
-                      />
-                    </div>
-                    {option.imageUrl && (
-                      <div className="mt-2 rounded-lg overflow-hidden aspect-video bg-muted border">
-                        <img
-                          src={option.imageUrl}
-                          alt={option.text || `Option ${index + 1}`}
-                          className="w-full h-full object-cover"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
+                    {!option.imageUrl ? (
+                      <div className="flex gap-2">
+                        <label
+                          htmlFor={`file-${option.id}`}
+                          className="flex-1 h-12 px-4 py-2 border rounded-md flex items-center justify-center gap-2 cursor-pointer hover-elevate"
+                          data-testid={`button-upload-image-${index}`}
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>Upload Image</span>
+                        </label>
+                        <input
+                          id={`file-${option.id}`}
+                          type="file"
+                          accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0] || null;
+                            handleFileSelect(option.id, file);
                           }}
                         />
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="relative rounded-lg overflow-hidden aspect-video bg-muted border">
+                          <img
+                            src={option.imageUrl}
+                            alt={option.text || `Option ${index + 1}`}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="icon"
+                            className="absolute top-2 right-2"
+                            onClick={() => removeImage(option.id)}
+                            data-testid={`button-remove-image-${index}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {option.imageFile ? option.imageFile.name : "Image attached"}
+                        </p>
                       </div>
                     )}
                   </div>

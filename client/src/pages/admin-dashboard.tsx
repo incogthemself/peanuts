@@ -1,16 +1,50 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, BarChart3, Users, LogOut, Loader2 } from "lucide-react";
+import { Plus, BarChart3, Users, LogOut, Loader2, Edit, Trash2 } from "lucide-react";
 import { PollWithOptions, formatPollId } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 export default function AdminDashboard() {
   const { user, logoutMutation } = useAuth();
+  const { toast } = useToast();
   const { data: polls, isLoading } = useQuery<PollWithOptions[]>({
     queryKey: ["/api/polls"],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (pollId: string) => {
+      await apiRequest("DELETE", `/api/polls/${pollId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/polls"] });
+      toast({
+        title: "Success",
+        description: "Poll deleted successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
   });
 
   const handleLogout = () => {
@@ -94,18 +128,58 @@ export default function AdminDashboard() {
                     <span>{poll.options.length} options</span>
                   </div>
                 </CardContent>
-                <CardFooter className="gap-2">
-                  <Link href={`/poll/${poll.pollNumber}`} className="flex-1">
-                    <Button variant="outline" className="w-full" data-testid={`button-view-poll-${poll.id}`}>
-                      View Poll
-                    </Button>
-                  </Link>
-                  <Link href={`/poll/${poll.pollNumber}/results`} className="flex-1">
-                    <Button className="w-full" data-testid={`button-view-results-${poll.id}`}>
-                      <BarChart3 className="w-4 h-4 mr-2" />
-                      Results
-                    </Button>
-                  </Link>
+                <CardFooter className="flex-col gap-2">
+                  <div className="flex gap-2 w-full">
+                    <Link href={`/poll/${poll.pollNumber}`} className="flex-1">
+                      <Button variant="outline" className="w-full" data-testid={`button-view-poll-${poll.id}`}>
+                        View Poll
+                      </Button>
+                    </Link>
+                    <Link href={`/poll/${poll.pollNumber}/results`} className="flex-1">
+                      <Button className="w-full" data-testid={`button-view-results-${poll.id}`}>
+                        <BarChart3 className="w-4 h-4 mr-2" />
+                        Results
+                      </Button>
+                    </Link>
+                  </div>
+                  <div className="flex gap-2 w-full">
+                    <Link href={`/edit-poll/${poll.id}`} className="flex-1">
+                      <Button variant="secondary" className="w-full" data-testid={`button-edit-poll-${poll.id}`}>
+                        <Edit className="w-4 h-4 mr-2" />
+                        Edit
+                      </Button>
+                    </Link>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button 
+                          variant="destructive" 
+                          className="flex-1" 
+                          data-testid={`button-delete-poll-${poll.id}`}
+                        >
+                          <Trash2 className="w-4 h-4 mr-2" />
+                          Delete
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete Poll?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This action cannot be undone. This will permanently delete the poll
+                            "{poll.title}" and all its votes.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => deleteMutation.mutate(poll.id)}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                          >
+                            Delete
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
                 </CardFooter>
               </Card>
             ))}

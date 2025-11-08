@@ -7,6 +7,7 @@ import { AuthProvider } from "@/hooks/use-auth";
 import { ProtectedRoute } from "@/lib/protected-route";
 import AdminDashboard from "@/pages/admin-dashboard";
 import CreatePoll from "@/pages/create-poll";
+import EditPoll from "@/pages/edit-poll";
 import PollVote from "@/pages/poll-vote";
 import PollResults from "@/pages/poll-results";
 import AuthPage from "@/pages/auth-page";
@@ -17,6 +18,7 @@ function Router() {
     <Switch>
       <ProtectedRoute path="/" component={AdminDashboard} />
       <ProtectedRoute path="/polls/new" component={CreatePoll} />
+      <ProtectedRoute path="/edit-poll/:id" component={EditPoll} />
       <Route path="/poll/:id" component={PollVote} />
       <Route path="/poll/:id/results" component={PollResults} />
       <Route path="/auth" component={AuthPage} />
